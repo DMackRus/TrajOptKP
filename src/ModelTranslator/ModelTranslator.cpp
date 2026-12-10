@@ -26,6 +26,10 @@ void ModelTranslator::InitModelTranslator(const std::string& yamlFilePath){
     model_name = taskConfig.model_name;
     min_N = taskConfig.minN;
     max_N = taskConfig.maxN;
+    contact_debounce = taskConfig.contact_debounce;
+    max_N_contact = taskConfig.maxN_contact;
+    contact_activity = taskConfig.contact_activity;
+    contact_window = taskConfig.contact_window;
     keypoint_method = taskConfig.keypointMethod;
     auto_adjust = taskConfig.auto_adjust;
     const char* _modelPath = model_file_path.c_str();
@@ -1231,6 +1235,9 @@ void ModelTranslator::InitialiseSystemToStartState(mjData *d) {
 
 void ModelTranslator::GetContacts(mjData *d, std::vector<std::pair<int, int>> &contact_pairs){
     // Return vector of all contact pairs, ignore contact with plane
+    // Clear first: callers reuse these vectors across rollouts, so appending would mix
+    // contacts from different trajectories together.
+    contact_pairs.clear();
     int num_contacts = d->ncon;
 
     for(int i = 0; i < num_contacts; i++){
