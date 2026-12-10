@@ -10,7 +10,21 @@
 #include <random>
 #include <iomanip>
 
-#define PI          3.14152
+#define PI          3.14159
+
+// Default contact debounce window (time-steps) for the contact-aware key-point methods.
+// Contact changes for the same pair that occur within this many steps of each other are
+// treated as one burst (e.g. contact chattering) and only key-pointed at the burst's start and end.
+// A value of 1 disables debouncing.
+constexpr int DEFAULT_CONTACT_DEBOUNCE = 10;
+
+// Default maximum key-point interval (time-steps) for a DoF while its kinematic chain is in active contact.
+// Used by the "contact_adaptive_maxN" key-point method; max_N is used when not in contact.
+constexpr int DEFAULT_MAX_N_CONTACT = 10;
+// How contact_adaptive_maxN decides a DoF is in contact ("any", "dynamic" or "transient"),
+// and the window length (time-steps) after a contact event for the "transient" mode.
+inline const std::string DEFAULT_CONTACT_ACTIVITY = "dynamic";
+constexpr int DEFAULT_CONTACT_WINDOW = 50;
 
 struct robot{
     std::string name;
@@ -69,6 +83,10 @@ struct task{
     bool auto_adjust;
     int minN;
     int maxN;
+    int contact_debounce = DEFAULT_CONTACT_DEBOUNCE;
+    int maxN_contact = DEFAULT_MAX_N_CONTACT;
+    std::string contact_activity = DEFAULT_CONTACT_ACTIVITY;
+    int contact_window = DEFAULT_CONTACT_WINDOW;
     std::vector<residual> residuals;
 };
 

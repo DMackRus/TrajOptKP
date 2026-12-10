@@ -4,28 +4,29 @@
 
 #include "Visualiser.h"
 
-Visualiser::Visualiser(std::shared_ptr<ModelTranslator> _modelTranslator){
+Visualiser::Visualiser(std::shared_ptr<ModelTranslator> _modelTranslator, bool make_window){
 
     MuJoCo_helper = _modelTranslator->MuJoCo_helper;
     activeModelTranslator = _modelTranslator;
 
-    if (!glfwInit())
-        mju_error("Could not initialize GLFW");
-    window = glfwCreateWindow(1200, 900, "MuJoCo", NULL, NULL);
-    glfwMakeContextCurrent(window);
-    glfwSwapInterval(1);
+    if (make_window) {
+        if (!glfwInit())
+            mju_error("Could not initialize GLFW");
+        window = glfwCreateWindow(1200, 900, "MuJoCo", NULL, NULL);
+        glfwMakeContextCurrent(window);
+        glfwSwapInterval(1);
 
-    MuJoCo_helper->InitVisualisation();
+        MuJoCo_helper->InitVisualisation();
 
-    // Set window pointer to this class
-    glfwSetWindowUserPointer(window, this);
-    // install GLFW mouse and keyboard callbacks
-    glfwSetKeyCallback(window, keyboardCallbackWrapper);
-    glfwSetCursorPosCallback(window, mouseMoveCallbackWrapper);
-    glfwSetMouseButtonCallback(window, mouseButtonCallbackWrapper);
-    glfwSetScrollCallback(window, scrollCallbackWrapper);
-    glfwSetWindowCloseCallback(window, windowCloseCallbackWrapper);
-
+        // Set window pointer to this class
+        glfwSetWindowUserPointer(window, this);
+        // install GLFW mouse and keyboard callbacks
+        glfwSetKeyCallback(window, keyboardCallbackWrapper);
+        glfwSetCursorPosCallback(window, mouseMoveCallbackWrapper);
+        glfwSetMouseButtonCallback(window, mouseButtonCallbackWrapper);
+        glfwSetScrollCallback(window, scrollCallbackWrapper);
+        glfwSetWindowCloseCallback(window, windowCloseCallbackWrapper);
+    }
 }
 
 // ------------------------------- Keyboard Callback -------------------------------------------------
@@ -237,33 +238,33 @@ void Visualiser::render(const char* label) {
     glfwPollEvents();
 
     // If we are recording for a video
-    if(record_render_frames){
-//        glfwGetFramebufferSize(window, &width, &height);
-
-        unsigned char* pixels = new unsigned char[3 * width * height]; // assuming RGB channels
-        auto timer_start = std::chrono::steady_clock::now();
-        glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels);
-
-        // Write pixel data to a file
-        std::string filename = video_filename + "/frame_" + std::to_string(frame_count) + ".png";
-        pngwriter png(width,height,0,filename.c_str());
-
-        int index = 0;
-        for(int i = 0; i < height; i++){
-            for(int j = 0; j < width ; j++){
-                index += 3;
-                double r = pixels[index] / 255.0;
-                double g = pixels[index + 1] / 255.0;
-                double b = pixels[index + 2] / 255.0;
-                png.plot(j,i, r, g, b);
-            }
-        }
-        png.close();
-
-        delete[] pixels;
-
-        frame_count++;
-    }
+//     if(record_render_frames){
+// //        glfwGetFramebufferSize(window, &width, &height);
+//
+//         unsigned char* pixels = new unsigned char[3 * width * height]; // assuming RGB channels
+//         auto timer_start = std::chrono::steady_clock::now();
+//         glReadPixels(0, 0, width, height, GL_RGB, GL_UNSIGNED_BYTE, pixels);
+//
+//         // Write pixel data to a file
+//         std::string filename = video_filename + "/frame_" + std::to_string(frame_count) + ".png";
+//         pngwriter png(width,height,0,filename.c_str());
+//
+//         int index = 0;
+//         for(int i = 0; i < height; i++){
+//             for(int j = 0; j < width ; j++){
+//                 index += 3;
+//                 double r = pixels[index] / 255.0;
+//                 double g = pixels[index + 1] / 255.0;
+//                 double b = pixels[index + 2] / 255.0;
+//                 png.plot(j,i, r, g, b);
+//             }
+//         }
+//         png.close();
+//
+//         delete[] pixels;
+//
+//         frame_count++;
+//     }
 }
 
 void Visualiser::StartRecording(std::string file_name){

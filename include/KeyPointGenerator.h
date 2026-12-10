@@ -36,6 +36,12 @@ struct keypoint_method{
     bool auto_adjust;
     int min_N;
     int max_N;
+    int contact_debounce = DEFAULT_CONTACT_DEBOUNCE;
+    int max_N_contact = DEFAULT_MAX_N_CONTACT;
+    // How contact_adaptive_maxN decides a DoF is "in contact": "any", "dynamic" (ignore contacts with
+    // the static environment) or "transient" (within contact_window steps after a contact event)
+    std::string contact_activity = DEFAULT_CONTACT_ACTIVITY;
+    int contact_window = DEFAULT_CONTACT_WINDOW;
 };
 
 struct index_tuple{
@@ -106,7 +112,8 @@ public:
 
     void ContactChangeDyn(const std::vector<std::vector<std::pair<int, int>>> &trajectory_contacts,
                           const stateVectorList &state_vector_list,
-                          bool dyn_mode, bool sep_kin_chains, bool enforce_intervals);
+                          bool dyn_mode, bool sep_kin_chains, bool enforce_intervals,
+                          bool contact_adaptive_intervals = false);
 
     void PrintKeypointMethod();
 

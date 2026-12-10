@@ -17,7 +17,7 @@ Please note that this code is still under active development.
 This repository uses a custom fork of MuJoCo (simply for the access to one private function - please 
 see this [issue](https://github.com/google-deepmind/mujoco/issues/1453)).
 
-As such you need to git clone a custom fork and then build from source.
+As such you need to git clone my custom fork and then build from source.
 
 ```
 git clone git@github.com:DMackRus/mujoco.git mujoco_temp
@@ -64,9 +64,7 @@ installation and setup.
 1. Clone this repository (Please note that this repository uses submodules, 
 so you need to clone recursively).
 ```
-
-[//]: # (git clone --recursive https://github.com/DMackRus/TrajOptKP.git)
-Anon
+git clone --recursive https://github.com/DMackRus/TrajOptKP.git
 ```  
 2. Set the following environment variables.
 ```
@@ -154,32 +152,65 @@ approximating the remainder of the dynamics gradients via linear interpolation. 
 key-points are chosen intelligently, we can compute an approximated set of derivatives significantly
 faster without noticeable degradation on the performance of the final optimal trajectory.
 
-[//]: # (![]&#40;media/derivative_interpolation.png&#41;)
+![](media/derivative_interpolation.png)
 
-[//]: # ()
-[//]: # (There are four key-point methods implemented in this repository. Code for these key-point methods)
+There are four key-point methods implemented in this repository. Code for these key-point methods
+can be found in [Optimiser.cpp](https://github.com/DMackRus/TrajOptKP/tree/main/src/Optimiser).
 
-[//]: # (can be found in [Optimiser.cpp]&#40;https://github.com/DMackRus/TrajOptKP/tree/main/src/Optimiser&#41;.)
+### Set Interval
+The Set-interval method has one parameter (min_N)
 
-[//]: # ()
-[//]: # (### Set Interval)
+The Set-interval method is the simplest.The key-points are equally spaces with an interval of min_N inbetween them.
 
-[//]: # (The Set-interval method has one parameter &#40;min_N&#41;)
+### Adaptive Jerk
+The Adaptive jerk method has three parameters (min_N, max_N, jerk_threshold)
 
-[//]: # ()
-[//]: # (The Set-interval method is the simplest.The key-points are equally spaces with an interval of min_N inbetween them.)
+The Adaptive Jerk method calculates the jerk over the trajectory for all the DoFs in the 
+state vector. Whenever the jerk threshold is exceeded, the time-step is marked as a "key-point".  
+New key-points cant be placed within min_N steps of another. If the jerk_threshold is not exceeded 
+within max_N time-steps, another key-point is placed automatically.
+
+### Velocity Change
+The Velocity-jerk method has three parameters (min_N, max_N, velocity_threshold)
+
+The Velocity Change method looks at the velocity profiles for every DoF over the trajectory. 
+Whenever a **turning point** (when the velocity changes direction) is detected, a key-point is
+added for that DoF.
+
+Key-points are also placed when the velocity changes by more than velocity_threshold (since the 
+last key-point). If neither of these conditions are reached within max_N time-steps, another
+key-point is placed automatically.
+
+### Iterative Error
+The Iterative-error method has two parameters (min_N, error_threshold)
+
+The iterative error method works very similarly to adaptive-size cell decomposition 
+(A common path-planning algorithm). It starts out with a bad approximation and iteratively 
+improves it until all segments are below a certain error threshold.
+
+It starts with a bad linear approximation (just using the fist and last time-steps). 
+It then checks the middle of the interpolation, by comparing the difference between the true 
+derivatives (computed via autodiff) and the approximated derivatives (computed via linear 
+interpolation). The error is computed between these matrices (by calculating the mean squared 
+difference of all values in the matrix). If the error is below the error_threshold then the 
+approximation is good. If the approximation is above the threshold, the algorithm further 
+subdivides that section into smaller sections and repeats this process.
+
+This iterative process is repeated until all segments satisfy the error requirement or the min_N 
+interval is reached.
 
 ## To-Do
-- [ ] Bug test dimensionality reduction stateIndex to qpos index code?? This is possibly the bug from iLQR-SVR work.
+- [ ] Improve README readability.
+- [ ] Show how to create a new task and implement needed files
 - [ ] Add kinematic tree info to state vector struct
+- [ ] Add logic for contact changes to key-point methods
 - [ ] Write unit tests for new keypoint methods using contact and kinematic chains
 - [ ] Write unit tests for kinematic chain creation
-- [ ] Make a sharp bitys section to ReadMe, talk about issues in this project. One issue is certain joint types might not be supported (ball joints).
+- [ ] Check contact list generation is good during parallel rollouts.
+- [ ] Make a sharp bits section to ReadMe, talk about issues in this project. One issue is certain joint types might not be supported (ball joints).
 - [ ] change GIFS to show baseline vs key-point trajectories and show optimisation time.
-- [ ] Improve README readability.
-- [ ] Add more examples
+- [ ] Bug test dimensionality reduction stateIndex to qpos index code?? This is possibly the bug from iLQR-SVR work.
 - [ ] starting camera variables in model file
-- [ ] improved parallelisation on iterative error method
 
 ## Citing
 When the work is published, I will add the citation here!

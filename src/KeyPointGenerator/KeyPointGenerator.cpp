@@ -1,4 +1,6 @@
 #include "KeyPointGenerator.h"
+#include <map>
+#include <set>
 
 KeypointGenerator::KeypointGenerator(std::shared_ptr<Differentiator> _differentiator,
                                      std::shared_ptr<MuJoCoHelper> MuJoCo_helper,
@@ -351,7 +353,8 @@ static inline void AddLastRowKeypointsContact(std::vector<int>& new_last_row,
 
 void KeypointGenerator::ContactChangeDyn(const std::vector<std::vector<std::pair<int, int>>> &trajectory_contacts,
                                     const stateVectorList &state_vector_list,
-                                    bool dyn_mode, bool sep_kin_chains, bool enforce_intervals){
+                                    bool dyn_mode, bool sep_kin_chains, bool enforce_intervals,
+                                    bool contact_adaptive_intervals){
 
     std::vector<std::vector<int>> kp_contact;
     std::vector<std::vector<int>> kp_robot_contact;
@@ -362,7 +365,6 @@ void KeypointGenerator::ContactChangeDyn(const std::vector<std::vector<std::pair
     for(int i = 0; i < dof; i++){
         full_row[i] = i;
     }
-    kp_contact.push_back(full_row);
 
     std::vector<int> full_robot_row(state_vector_list.robots.size(), 0);
     for(int i = 0; i < state_vector_list.robots.size(); i++){
@@ -372,98 +374,100 @@ void KeypointGenerator::ContactChangeDyn(const std::vector<std::vector<std::pair
         kp_robot_dynamics.push_back(std::vector<int>());
     }
 
-    std::vector<std::pair<int, int>> current_contacts = trajectory_contacts[0];
-    std::vector<std::vector<int>> robot_keykeypoints;
-    // Next row keypoints?
-//    bool next_row_keypoint = false;
-//    std::vector<int> next_row;
+    // Every row starts empty, except the first and last time-steps which always contain all DoFs
+    kp_contact.assign(horizon, std::vector<int>());
+    kp_contact[0] = full_row;
 
     // ------------------------------------------------------
     //
-    //  Loop over trajectory and analyse contact changes
+    //  Step 1 - Find every time-step where each contact pair is made or broken
     //
     // ------------------------------------------------------
+    std::map<std::pair<int, int>, std::vector<int>> contact_toggles;
+    std::set<std::pair<int, int>> prev_contacts(trajectory_contacts[0].begin(), trajectory_contacts[0].end());
     for(int t = 1; t < horizon - 1; t++){
-        // Initialise empty row object to be populated
-        std::vector<int> row;
+        std::set<std::pair<int, int>> curr_contacts(trajectory_contacts[t].begin(), trajectory_contacts[t].end());
 
-//        if(next_row_keypoint){
-//            // Add the next row keypoints
-//            row = next_row;
-//            next_row_keypoint = false;
-//        }
+        // RULE 1 - New contact is made
+        for(const auto &contact : curr_contacts){
+            if(prev_contacts.find(contact) == prev_contacts.end()){
+                contact_toggles[contact].push_back(t);
+            }
+        }
 
-        // There are a variety of rules when to enforce key-points
-        // RULE 1 - New contact is made -----------------------------------------
-        std::vector<std::pair<int, int>> new_contacts = trajectory_contacts[t];
-        bool change_in_contact = false;
-        std::vector<int> new_last_row;
-        std::vector<int> robot_indices;
+        // RULE 2 - Contact is broken
+        for(const auto &contact : prev_contacts){
+            if(curr_contacts.find(contact) == curr_contacts.end()){
+                contact_toggles[contact].push_back(t);
+            }
+        }
 
-        // Check for new contacts
-        for(const auto & contact : new_contacts){
-            bool found = false;
-            for(const auto & old_contact : current_contacts){
-                if(contact == old_contact){
-                    found = true;
-                    break;
+        prev_contacts = std::move(curr_contacts);
+    }
+
+    // ------------------------------------------------------
+    //
+    //  Step 2 - Debounce contact changes and place key-points
+    //
+    //  Toggles of the same contact pair that are closer than
+    //  contact_debounce time-steps form one "burst" (e.g. contact chattering).
+    //  Each burst is only key-pointed at its first and last toggle, so
+    //  key-points are not spent on noisy chattering derivatives, but both the
+    //  start of the contact event and the time it settles are captured.
+    //  contact_debounce <= 1 means every toggle is its own event (no debouncing).
+    //
+    //  Key-points are merged into the rows for every contact that changes, so
+    //  multiple contacts changing at the same time-step are all accounted for.
+    //
+    // ------------------------------------------------------
+    const int debounce = std::max(1, current_keypoint_method.contact_debounce);
+
+    // For the "transient" contact activity mode: DoFs affected by a contact event are marked
+    // active for contact_window time-steps after the event
+    std::vector<std::vector<bool>> transient_active;
+    if(contact_adaptive_intervals && current_keypoint_method.contact_activity == "transient"){
+        transient_active.assign(horizon, std::vector<bool>(dof, false));
+    }
+    for(const auto &[contact, toggles] : contact_toggles){
+        std::vector<int> event_times;
+        size_t burst_start = 0;
+        for(size_t k = 1; k <= toggles.size(); k++){
+            bool burst_ends = (k == toggles.size()) || (toggles[k] - toggles[k - 1] >= debounce);
+            if(burst_ends){
+                event_times.push_back(toggles[burst_start]);
+                if(k - 1 != burst_start){
+                    event_times.push_back(toggles[k - 1]);
+                }
+                burst_start = k;
+            }
+        }
+
+        for(int t : event_times){
+            // Add key-points at this time-step and the previous time-step for both kinematic chains
+            std::vector<int> robot_indices;
+            std::vector<int> chain_dofs = AddKeypointsFromContact(contact, trajectory_contacts[t], state_vector_list,
+                                                                  robot_indices, sep_kin_chains);
+            kp_contact[t - 1].insert(kp_contact[t - 1].end(), chain_dofs.begin(), chain_dofs.end());
+            kp_contact[t].insert(kp_contact[t].end(), chain_dofs.begin(), chain_dofs.end());
+
+            for(int robot_index : robot_indices){
+                kp_robot_contact[robot_index].push_back(t - 1);
+                kp_robot_contact[robot_index].push_back(t);
+            }
+
+            if(!transient_active.empty()){
+                int window_end = std::min(horizon - 1, t + std::max(0, current_keypoint_method.contact_window));
+                for(int t_active = t; t_active <= window_end; t_active++){
+                    for(int dof_index : chain_dofs){
+                        transient_active[t_active][dof_index] = true;
+                    }
                 }
             }
-            if(!found){
-                change_in_contact = true;
-                // Add keypoint at this time-step as well as the previous time-step
-                // Consider both kinematic chains when adding keypoints
-                row = AddKeypointsFromContact(contact, new_contacts, state_vector_list, robot_indices, sep_kin_chains);
-
-                // Also need to add keypoints for the previous time-step...
-                // Add keypoints for the previous time-step
-                AddLastRowKeypointsContact(new_last_row, row, kp_contact, t);
-            }
         }
-
-        // RULE 2 - Contact is broken -------------------------------------------------
-        for(const auto & contact : current_contacts){
-            bool found = false;
-            for(const auto & new_contact : new_contacts){
-                if(contact == new_contact){
-                    found = true;
-                    break;
-                }
-            }
-            if(!found){
-                change_in_contact = true;
-                // Add keypoint at this time-step as well as the previous time-step
-                // Consider both kinematic chains when adding keypoints
-                row = AddKeypointsFromContact(contact, new_contacts, state_vector_list, robot_indices, sep_kin_chains);
-                // Also need to add keypoints for the previous time-step...
-                // Add keypoints for the previous time-step
-                AddLastRowKeypointsContact(new_last_row, row, kp_contact, t);
-            }
-        }
-
-        // Update current contact list
-        current_contacts = new_contacts;
-
-        for(int robot_index : robot_indices){
-            kp_robot_contact[robot_index].push_back(t-1);
-            kp_robot_contact[robot_index].push_back(t);
-        }
-
-        // TODO - Do we need to sort the key-points?
-        if(change_in_contact){
-            // Sort the row to ensure keypoints are in order
-            std::sort(row.begin(), row.end());
-            kp_contact[t - 1] = new_last_row; // Update the previous row with the new keypoints
-
-            // Also add keypoints at t + 1
-//            next_row_keypoint = true;
-//            next_row = row;
-        }
-        kp_contact.push_back(row);
     }
 
     // Manually enforce last keypoint for all dofs at horizon - 1
-    kp_contact.push_back(full_row);
+    kp_contact[horizon - 1] = full_row;
     for(int i = 0; i < state_vector_list.robots.size(); i++){
         kp_robot_contact[i].push_back(horizon - 1);
     }
@@ -660,6 +664,70 @@ void KeypointGenerator::ContactChangeDyn(const std::vector<std::vector<std::pair
     keypoints = kp_contact;
 
 
+    // Post processing step - contact adaptive maximum intervals.
+    // For each DoF, the maximum allowed gap between key-points depends on whether that DoF's
+    // kinematic chain is in active contact at the current time-step:
+    //      in contact      -> max_N_contact (small, derivatives change quickly)
+    //      not in contact  -> max_N         (large, derivatives change slowly)
+    if(contact_adaptive_intervals){
+        const int max_n_free = std::max(1, current_keypoint_method.max_N);
+        const int max_n_contact = std::max(1, current_keypoint_method.max_N_contact);
+
+        const std::string &activity = current_keypoint_method.contact_activity;
+        if(activity != "any" && activity != "dynamic" && activity != "transient"){
+            std::cerr << "ERROR: unknown contact_activity '" << activity << "' (use any, dynamic or transient)\n";
+            exit(1);
+        }
+
+        // A body is part of the static environment if it is not in any kinematic chain of the state vector
+        auto is_static_body = [&state_vector_list](int body_id){
+            for(const auto &chain : state_vector_list.kinematic_chains_bodies){
+                if(std::find(chain.begin(), chain.end(), body_id) != chain.end()) return false;
+            }
+            return true;
+        };
+
+        // Cache the DoFs affected by each contact pair
+        std::map<std::pair<int, int>, std::vector<int>> contact_dofs_cache;
+
+        std::vector<int> last_keypoint_indices(dof, 0);
+        std::vector<bool> dof_in_contact(dof, false);
+        for(int t = 0; t < horizon; t++){
+            // Which DoFs are in contact at this time-step?
+            std::fill(dof_in_contact.begin(), dof_in_contact.end(), false);
+            if(activity == "transient"){
+                dof_in_contact = transient_active[t];
+            }
+            else for(const auto &contact : trajectory_contacts[t]){
+                if(activity == "dynamic" && (is_static_body(contact.first) || is_static_body(contact.second))){
+                    continue;
+                }
+                auto it = contact_dofs_cache.find(contact);
+                if(it == contact_dofs_cache.end()){
+                    std::vector<int> unused_robot_indices;
+                    it = contact_dofs_cache.emplace(contact, AddKeypointsFromContact(contact, trajectory_contacts[t],
+                                                    state_vector_list, unused_robot_indices, sep_kin_chains)).first;
+                }
+                for(int dof_index : it->second){
+                    dof_in_contact[dof_index] = true;
+                }
+            }
+
+            for(int i = 0; i < dof; i++){
+                bool is_keypoint = std::find(keypoints[t].begin(), keypoints[t].end(), i) != keypoints[t].end();
+                int max_gap = dof_in_contact[i] ? max_n_contact : max_n_free;
+                if(!is_keypoint && t - last_keypoint_indices[i] >= max_gap){
+                    keypoints[t].push_back(i);
+                    is_keypoint = true;
+                }
+                if(is_keypoint){
+                    last_keypoint_indices[i] = t;
+                }
+            }
+            std::sort(keypoints[t].begin(), keypoints[t].end());
+        }
+    }
+
     // Post processing step - for all dofs enforce that keypoints are not father apart than max_N
     if(enforce_intervals){
         std::vector<int> last_keypoint_indices(dof, 0); // Track last keypoint for each dof
@@ -752,6 +820,9 @@ void KeypointGenerator::GenerateKeyPoints(const std::vector<MatrixXd> &trajector
 //            }
 //            std::cout << "\n";
 //        }
+    }
+    else if(current_keypoint_method.name == "contact_adaptive_maxN"){
+        ContactChangeDyn(trajectory_contacts, state_vector_list, false, false, false, true);
     }
     else if(current_keypoint_method.name == "contact_change_maxN"){
         ContactChangeDyn(trajectory_contacts, state_vector_list, false, false, true);
