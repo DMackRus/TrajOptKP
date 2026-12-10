@@ -3,7 +3,7 @@
 # -------------------------------------------------------------------------------------------------
 
 # Task to be performed
-task: "walker_run"
+task: "pushing_low_clutter"
 
 # -----------------------------  Task list ------------------------------------
 #
@@ -35,7 +35,7 @@ task: "walker_run"
 # ------------------------------------------------------------------------------
 
 # Optimiser
-optimiser: "PredictiveSampling"  # Possible optimisers: "iLQR", "iLQR_SVR", "SCVX", "PredictiveSampling", "gradDescent" (not working)
+optimiser: "iLQR"  # Possible optimisers: "iLQR", "iLQR_SVR", "SCVX", "PredictiveSampling", "gradDescent" (not working)
 
 # Predictive sampling settings (optional, defaults shown)
 PS_num_rollouts: 30       # Noisy trajectories sampled per iteration
@@ -44,7 +44,7 @@ PS_spline_type: "cubic"   # "zero_order", "linear" or "cubic" interpolation betw
 PS_noise_scale: 0.2       # Noise std as a fraction of half each actuator's control range
 
 # Run mode for the program
-runMode: "MPC_until_completion"
+runMode: "Optimise_once"
 
 # Valid runModes are:
 # "Init_controls"           - Displays the initial controls on repeat.

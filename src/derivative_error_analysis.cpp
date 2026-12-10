@@ -314,6 +314,11 @@ int ApproximationAccuracyVersusOptimisationPerformance(int argc, char **argv){
     int num_data_points = std::stoi(argv[2]);
     int opt_horizon = std::stoi(argv[3]);
     int num_opt_iterations = std::stoi(argv[4]);
+    // Optional 5th argument: name of the output folder (in the project root) to save results to
+    std::string output_folder = "DerivativeErrorData";
+    if(argc >= 6){
+        output_folder = argv[5];
+    }
     assign_task(task_name);
 
     // Instantiate the differentiator
@@ -321,7 +326,7 @@ int ApproximationAccuracyVersusOptimisationPerformance(int argc, char **argv){
 
     activeModelTranslator->MuJoCo_helper->AppendSystemStateToEnd(activeModelTranslator->MuJoCo_helper->master_reset_data);
     //Instantiate the visualiser
-    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator);
+    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator, true);
 
     iLQROptimiser = std::make_shared<iLQR>(activeModelTranslator,
                                            activeModelTranslator->MuJoCo_helper,
@@ -335,16 +340,65 @@ int ApproximationAccuracyVersusOptimisationPerformance(int argc, char **argv){
 
     std::vector<MatrixXd> A_matrices_SI1, B_matrices_SI1;
 
-    std::vector<std::string> methods = {"SI2", "SI5", "SI10", "SI20", "SI100", "SI200", "SI500", "SI1000", "contact_change", "contact_change_dyn", "contact_change_maxN"};
+    // Contact methods are evaluated with the default contact debounce, and also with debouncing disabled (debounce = 1)
+    std::vector<std::string> methods = {"SI2", "SI5", "SI10", "SI20", "SI100", "SI200", "SI500", "SI1000",
+                                        "contact_change", "contact_change_dyn", "contact_change_maxN",
+                                        "contact_change_no_debounce", "contact_change_dyn_no_debounce", "contact_change_maxN_no_debounce"};
     std::vector<std::string> keypoint_methods = {"set_interval", "set_interval", "set_interval", "set_interval", "set_interval",
-                                                 "set_interval", "set_interval", "set_interval", "contact_change", "contact_change_dyn", "contact_change_maxN"};
-    std::vector<int> min_n_values = {2, 5, 10, 20, 100, 200, 500, 1000, 1, 1, 1};
-    std::vector<int> max_n_values = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 20};
+                                                 "set_interval", "set_interval", "set_interval",
+                                                 "contact_change", "contact_change_dyn", "contact_change_maxN",
+                                                 "contact_change", "contact_change_dyn", "contact_change_maxN"};
+    std::vector<int> min_n_values = {2, 5, 10, 20, 100, 200, 500, 1000, 1, 1, 1, 1, 1, 1};
+    std::vector<int> max_n_values = {1, 1, 1, 1, 1, 1, 1, 1, 1, 1, 20, 1, 1, 20};
+    std::vector<int> debounce_values = {1, 1, 1, 1, 1, 1, 1, 1,
+                                        DEFAULT_CONTACT_DEBOUNCE, DEFAULT_CONTACT_DEBOUNCE, DEFAULT_CONTACT_DEBOUNCE,
+                                        1, 1, 1};
 
-    // Make sure all vectors are the same size
-    assert(methods.size() == keypoint_methods.size());
-    assert(methods.size() == min_n_values.size());
-    assert(methods.size() == max_n_values.size());
+    std::vector<int> max_n_contact_values(methods.size(), DEFAULT_MAX_N_CONTACT);
+
+    // Extra fixed interval point to fill the gap between SI20 and SI100
+    methods.push_back("SI50"); keypoint_methods.push_back("set_interval");
+    min_n_values.push_back(50); max_n_values.push_back(1); debounce_values.push_back(1);
+    max_n_contact_values.push_back(DEFAULT_MAX_N_CONTACT);
+
+    // Contact adaptive max interval method: grid over contact activity mode,
+    // max interval in contact (c), max interval out of contact (f) and transient window (w)
+    std::vector<std::string> contact_activity_values(methods.size(), DEFAULT_CONTACT_ACTIVITY);
+    std::vector<int> contact_window_values(methods.size(), DEFAULT_CONTACT_WINDOW);
+    auto add_contact_adaptive = [&](const std::string &activity, int max_n_contact, int max_n_free, int window){
+        std::string name = "CA_" + activity + "_c" + std::to_string(max_n_contact) + "_f" + std::to_string(max_n_free);
+        if(activity == "transient") name += "_w" + std::to_string(window);
+        methods.push_back(name);
+        keypoint_methods.push_back("contact_adaptive_maxN");
+        min_n_values.push_back(1);
+        max_n_values.push_back(max_n_free);
+        debounce_values.push_back(DEFAULT_CONTACT_DEBOUNCE);
+        max_n_contact_values.push_back(max_n_contact);
+        contact_activity_values.push_back(activity);
+        contact_window_values.push_back(window);
+    };
+    for(const std::string activity : {"any", "dynamic", "transient"}){
+        for(int max_n_contact : {2, 5, 10}){
+            for(int max_n_free : {50, 200}){
+                add_contact_adaptive(activity, max_n_contact, max_n_free, 50);
+            }
+        }
+    }
+    // Transient window sweep
+    for(int window : {20, 100}){
+        for(int max_n_contact : {2, 5}){
+            add_contact_adaptive("transient", max_n_contact, 200, window);
+        }
+    }
+
+    // Make sure all vectors are the same size (runtime check, asserts are disabled in Release builds)
+    for(size_t size : {keypoint_methods.size(), min_n_values.size(), max_n_values.size(), debounce_values.size(),
+                       max_n_contact_values.size(), contact_activity_values.size(), contact_window_values.size()}){
+        if(size != methods.size()){
+            std::cerr << "ERROR: method configuration vectors have different sizes\n";
+            return EXIT_FAILURE;
+        }
+    }
 
 //    std::vector<std::string> methods = {"contact_change_maxN"};
 //    std::vector<std::string> keypoint_methods = {"contact_change_maxN"};
@@ -452,6 +506,10 @@ int ApproximationAccuracyVersusOptimisationPerformance(int argc, char **argv){
         for(int i = 0; i < methods.size(); i++){
             method.min_N = min_n_values[i];
             method.max_N = max_n_values[i];
+            method.contact_debounce = debounce_values[i];
+            method.max_N_contact = max_n_contact_values[i];
+            method.contact_activity = contact_activity_values[i];
+            method.contact_window = contact_window_values[i];
             method.name = keypoint_methods[i];
             iLQROptimiser->SetCurrentKeypointMethod(method);
 
@@ -584,7 +642,7 @@ int ApproximationAccuracyVersusOptimisationPerformance(int argc, char **argv){
     project_parent_path = project_parent_path.substr(0, project_parent_path.find_last_of("/\\"));
 
     // Check folder exists, if it does not create one
-    std::string folder_name = project_parent_path + "/DerivativeErrorData/" + task_name + "_" + std::to_string(opt_horizon) + "_" + std::to_string(num_opt_iterations) + "/";
+    std::string folder_name = project_parent_path + "/" + output_folder + "/" + task_name + "_" + std::to_string(opt_horizon) + "_" + std::to_string(num_opt_iterations) + "/";
     if(!std::filesystem::exists(folder_name)){
         std::filesystem::create_directories(folder_name);
     }
@@ -641,7 +699,7 @@ int main(int argc, char **argv) {
 
     activeModelTranslator->MuJoCo_helper->AppendSystemStateToEnd(activeModelTranslator->MuJoCo_helper->master_reset_data);
     //Instantiate the visualiser
-    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator);
+    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator, true);
 
     iLQROptimiser = std::make_shared<iLQR>(activeModelTranslator,
                                            activeModelTranslator->MuJoCo_helper,

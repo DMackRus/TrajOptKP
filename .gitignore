@@ -30,6 +30,9 @@
 *.out
 *.app
 
+*.pdf
+MuJoCo_LOG.TXT
+
 TrajOptKP
 
 /cmake-build-debug

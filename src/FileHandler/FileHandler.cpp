@@ -73,6 +73,28 @@ void FileHandler::ReadModelConfigFile(const std::string& yamlFilePath, task &_ta
         _taskConfig.maxN = 10;
     }
 
+    // Contact debounce window for contact-aware key-point methods (optional)
+    if(node["contactDebounce"]){
+        _taskConfig.contact_debounce = node["contactDebounce"].as<int>();
+    }
+    else{
+        _taskConfig.contact_debounce = DEFAULT_CONTACT_DEBOUNCE;
+    }
+
+    // Max key-point interval while in contact, for the contact_adaptive_maxN method (optional)
+    if(node["maxNContact"]){
+        _taskConfig.maxN_contact = node["maxNContact"].as<int>();
+    }
+    else{
+        _taskConfig.maxN_contact = DEFAULT_MAX_N_CONTACT;
+    }
+    if(node["contactActivity"]){
+        _taskConfig.contact_activity = node["contactActivity"].as<std::string>();
+    }
+    if(node["contactWindow"]){
+        _taskConfig.contact_window = node["contactWindow"].as<int>();
+    }
+
     // Loop through robots
     for(YAML::const_iterator robot_it=node["robots"].begin(); robot_it!=node["robots"].end(); ++robot_it){
         robot tempRobot;

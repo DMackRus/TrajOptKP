@@ -13,10 +13,10 @@ int assign_task(std::string task){
         std::shared_ptr<Acrobot> myAcrobot = std::make_shared<Acrobot>();
         activeModelTranslator = myAcrobot;
     }
-    else if(task == "reaching"){
-        std::shared_ptr<LWRReaching> myReaching = std::make_shared<LWRReaching>();
-        activeModelTranslator = myReaching;
-    }
+    // else if(task == "reaching"){
+    //     std::shared_ptr<LWRReaching> myReaching = std::make_shared<LWRReaching>();
+    //     activeModelTranslator = myReaching;
+    // }
     else if(task == "pushing_no_clutter"){
         std::shared_ptr<TwoDPushing> myTwoDPushing = std::make_shared<TwoDPushing>(noClutter);
         activeModelTranslator = myTwoDPushing;
@@ -115,7 +115,7 @@ int main(int argc, char **argv){
     yamlReader = std::make_shared<FileHandler>();
     activeDifferentiator = std::make_shared<Differentiator>(activeModelTranslator, activeModelTranslator->MuJoCo_helper);
     activeModelTranslator->MuJoCo_helper->AppendSystemStateToEnd(activeModelTranslator->MuJoCo_helper->master_reset_data);
-    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator);
+    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator, true);
     iLQROptimiser = std::make_shared<iLQR>(activeModelTranslator,
                                            activeModelTranslator->MuJoCo_helper,
                                            activeDifferentiator,
@@ -246,22 +246,28 @@ int GenTestingData::GenDataOpenLoopMultipleMethods(int task_horizon){
     int max_iterations = 10;
 
     // Keypoint methods to be tested
-    std::vector<std::string> keypoint_method_names = {"set_interval", "set_interval", "set_interval",
+    std::vector<std::string> keypoint_method_names = {"contact_adaptive_maxN", "contact_adaptive_maxN",
+                                                    "set_interval", "set_interval", "set_interval",
                                                       "contact_change", "contact_change_dyn"};
-    std::vector<int> keypoint_method_min_N = {1, 5, 1000, 1, 1};
-    std::vector<int> keypoint_method_max_N = {1, 1, 1, 1, 1};
+    std::vector<int> keypoint_method_min_N = {1, 1, 1, 5, 1000, 1, 1};
+    std::vector<int> keypoint_method_max_N = {100, 100, 1, 1, 1, 1, 1};
+    std::vector<int> maxNContact = {1, 2, 1, 1, 1, 1, 1};
 
-//    std::vector<std::string> keypoint_method_names = {"set_interval", "contact_change", "contact_change_sep", "contact_change_dyn",
-//                                                      "contact_change_maxN"};
-//    std::vector<int> keypoint_method_min_N = {1000, 1, 1, 1, 1};
-//    std::vector<int> keypoint_method_max_N = {1, 1, 1, 1, 20};
 
-//    std::vector<std::string> keypoint_method_names = {"set_interval"};
-//    std::vector<int> keypoint_method_min_N = {1000};
-//    std::vector<int> keypoint_method_max_N = {20};
+    // std::vector<std::string> keypoint_method_names = {"contact_adaptive_maxN"};
+    // std::vector<int> keypoint_method_min_N = {1};
+    // std::vector<int> keypoint_method_max_N = {100};
 
     assert(keypoint_method_names.size() == keypoint_method_min_N.size());
     assert(keypoint_method_names.size() == keypoint_method_max_N.size());
+    assert(keypoint_method_names.size() == maxNContact.size());
+    // asserts are compiled out in Release builds, so check at runtime too
+    if(keypoint_method_min_N.size() != keypoint_method_names.size() ||
+       keypoint_method_max_N.size() != keypoint_method_names.size() ||
+       maxNContact.size() != keypoint_method_names.size()){
+        std::cerr << "GenDataOpenLoopMultipleMethods: keypoint method parameter vectors have different lengths\n";
+        return EXIT_FAILURE;
+    }
 
     keypoint_method keypoint_method = optimiser->ReturnCurrentKeypointMethod();
 
@@ -269,6 +275,7 @@ int GenTestingData::GenDataOpenLoopMultipleMethods(int task_horizon){
         keypoint_method.name = keypoint_method_names[i];
         keypoint_method.min_N = keypoint_method_min_N[i];
         keypoint_method.max_N = keypoint_method_max_N[i];
+        keypoint_method.max_N_contact = maxNContact[i];
 
         // Set the keypoint method
         optimiser->SetCurrentKeypointMethod(keypoint_method);
@@ -279,7 +286,7 @@ int GenTestingData::GenDataOpenLoopMultipleMethods(int task_horizon){
         std::cout << "----------------------------------------------------- \n";
 
         // iLQR tests
-        if(0){
+        if(1){
             this_test_fine = GenDataOpenloopOptimisation(task_horizon, num_trials, min_iterations, max_iterations);
         }
         // SCVX tests
@@ -1308,6 +1315,15 @@ void GenTestingData::SaveTestSummaryData(keypoint_method keypoint_method,
 
     out << YAML::Key << "keypoint_max_N";
     out << YAML::Value << keypoint_method.max_N;
+
+    out << YAML::Key << "keypoint_max_N_contact";
+    out << YAML::Value << keypoint_method.max_N_contact;
+
+    out << YAML::Key << "contact_activity";
+    out << YAML::Value << keypoint_method.contact_activity;
+
+    out << YAML::Key << "contact_debounce";
+    out << YAML::Value << keypoint_method.contact_debounce;
 
     // -------------------------- State vector reduction ----------------------------
 

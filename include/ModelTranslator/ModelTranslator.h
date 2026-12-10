@@ -403,6 +403,10 @@ public:
     bool auto_adjust;
     int min_N;
     int max_N;
+    int contact_debounce = DEFAULT_CONTACT_DEBOUNCE;
+    int max_N_contact = DEFAULT_MAX_N_CONTACT;
+    std::string contact_activity = DEFAULT_CONTACT_ACTIVITY;
+    int contact_window = DEFAULT_CONTACT_WINDOW;
     std::vector<double> jerk_thresholds;
     std::vector<double> accel_thresholds;
     double iterative_error_threshold;

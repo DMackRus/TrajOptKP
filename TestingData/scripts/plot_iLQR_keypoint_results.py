@@ -25,24 +25,37 @@ paper_data_folder = False
 
 # tasks = ["push_ncl", "push_lcl", "push_mcl", "box_sweep", "impact", "walker", "acrobot"]
 # tasks = ["push_lcl", "push_mcl"]
-# tasks = ["push_ncl", "push_lcl", "push_mcl", "box_sweep", "impact", "walker"]
-tasks = ["box_sweep"]
+tasks = ["push_ncl", "box_sweep", "walker"]
+# tasks = ["push_lcl"]
 
 methods = ["SI_1", "SI_5", "SI_1000", "contact_change", 
-                "contact_change_dyn"]
+                "contact_change_dyn", "contact_adaptive_maxN"]
 
-cost_reductions_all = [[] for _ in range(len(methods))]
-optimisation_times_all = [[] for _ in range(len(methods))]
-number_iterations_all = [[] for _ in range(len(methods))]
+# Keyed by run label (see run_label) so several runs of the same method
+# (e.g. contact_adaptive_maxN with different maxNContact) don't collide
+from collections import defaultdict
+cost_reductions_all = defaultdict(list)
+optimisation_times_all = defaultdict(list)
+number_iterations_all = defaultdict(list)
+
+def run_label(yaml_data):
+    """Display label for a run. Adds the key parameters for methods that have them."""
+    name = yaml_data["keypoint_name"]
+    if name == "contact_adaptive_maxN":
+        name += f"_f{yaml_data.get('keypoint_max_N', '?')}"
+        if "keypoint_max_N_contact" in yaml_data:
+            name += f"_c{yaml_data['keypoint_max_N_contact']}"
+    return name
 
 def main():
     # global task_name
     
     for task in tasks:
-        names, dataframes_iLQR, yamlfiles_iLQR = load_raw_data(task)
+        labels, dataframes_iLQR, yamlfiles_iLQR = load_raw_data(task)
+        names = [y["keypoint_name"] for y in yamlfiles_iLQR]
     
         methods = ["SI_1", "SI_5", "SI_1000", "contact_change", 
-                "contact_change_dyn"]
+                "contact_change_dyn", "contact_adaptive_maxN"]
         # methods = ["SI_1", "SI_5", "SI_1000", "contact_change_dyn"]
 
         # Keep only entries where the name is in `methods`
@@ -52,8 +65,8 @@ def main():
         sorted_indices = sorted(filtered, key=lambda x: methods.index(x[1]))
         sorted_indices = [i for i, _ in sorted_indices]
 
-        # Apply ordering
-        names = [names[i] for i in sorted_indices]
+        # Apply ordering (names become unique display labels from here on)
+        names = [labels[i] for i in sorted_indices]
         dataframes_iLQR = [dataframes_iLQR[i] for i in sorted_indices]
 
         plot_openloop_data(names, dataframes_iLQR, task)
@@ -62,12 +75,13 @@ def main():
         
         # plot_timing_breakdown_data(names, dataframes_iLQR)
         
-    print(f" cost reduction shape : {np.array(cost_reductions_all).shape}")
+    print(f" runs per label : { {k: len(v) for k, v in cost_reductions_all.items()} }")
     
     z = 1.96  # 95% CI
 
+    # Note: a label only averages over the tasks it was run on
     print("Average ", end='')
-    for m in range(len(names)):
+    for m in cost_reductions_all:
         cr = np.array(cost_reductions_all[m])
         ot = np.array(optimisation_times_all[m])
         it = np.array(number_iterations_all[m])
@@ -111,7 +125,7 @@ def main():
     
 def plot_CR_versus_iteration_timings(task_name):
     global base_dir, run_mode
-    current_dir = base_dir + "/iLQR_4_10_results(FINAL)"
+    current_dir = base_dir + "/iLQR"
 
     fig, ax = plt.subplots(figsize=(6, 6))
     
@@ -126,7 +140,7 @@ def plot_CR_versus_iteration_timings(task_name):
         
         # methods = ["SI_1", "SI_5", "SI_1000", "contact_change", 
         #    "contact_change_dyn", "contact_change_maxN"]
-        methods = ["SI_1", "SI_5", "SI_1000", "contact_change", "contact_change_dyn"]
+        methods = ["SI_1", "SI_5", "SI_1000", "contact_change", "contact_change_dyn", "contact_adaptive_maxN"]
 
         file_name_yaml = current_dir + "/" + folder + "/summary.yaml"
         with open(file_name_yaml, 'r') as file:
@@ -137,11 +151,7 @@ def plot_CR_versus_iteration_timings(task_name):
         if method_name not in methods:
             continue
         
-        file_name_yaml = current_dir + "/" + folder + "/summary.yaml"
-        method_name = ""
-        with open(file_name_yaml, 'r') as file:
-            yaml_data = yaml.load(file, Loader=yaml.FullLoader)  # Load YAML data
-            method_name = yaml_data["keypoint_name"]
+        method_name = run_label(yaml_data)
 
         subfolder_path = os.path.join(current_dir, folder)
         subfolders = [name for name in os.listdir(subfolder_path)
@@ -180,9 +190,9 @@ def plot_CR_versus_iteration_timings(task_name):
                 
                 
         combined_cost = pd.concat(all_costs, axis=1)
-        print(f"Combined cost shape: {combined_cost.shape}")
+        # print(f"Combined cost shape: {combined_cost.shape}")
         mean_cost = combined_cost.mean(axis=1)
-        print(f"Mean cost shape: {mean_cost.shape}")
+        # print(f"Mean cost shape: {mean_cost.shape}")
         combined_CR = pd.concat(all_cost_reductions, axis=1)
         mean_CR = combined_CR.mean(axis=1)
         combined_times = pd.concat(all_times_per_iteration, axis=1)
@@ -212,16 +222,6 @@ def plot_timing_breakdown_data(names, dataframes_iLQR):
                   "Total time FP (ms)"]
     
     plot_categories = categories[1:]  # Skip the first one for stacking
-    # colors = plt.cm.viridis(np.linspace(0.2, 0.9, len(plot_categories)))  # Colour palette
-    
-    # color_map = {
-    #     "Total time keypoints (ms)": "#5DADE2",   # Light blue
-    #     "Total time FD (ms)": "#3498DB",         # Medium blue
-    #     "Total time interpolation (ms)": "#2E86C1", # Darker blue
-    #     "Total time cost derivs (ms)": "#1B4F72", # Very dark blue
-    #     "Total time BP (ms)": "#D81B60",         # Bold pink/red
-    #     "Total time FP (ms)": "#F39C12"          # Bright orange
-    # }
     
     color_map = {
         "Total time keypoints (ms)": "#1f77b4",   # Blue
@@ -411,7 +411,7 @@ def generate_plots_confidence(names, dataframes_iLQR, graphs, columns_per_graph,
     
     global cost_reductions_all, optimisation_times_all, number_iterations_all
 
-    for m, df in enumerate(dataframes_iLQR):
+    for m, df in zip(names, dataframes_iLQR):
         cost_reductions_all[m].extend(df["Cost reduction"].values)
         optimisation_times_all[m].extend(df["Optimisation time (ms)"].values)
         number_iterations_all[m].extend(df["Number iterations"].values)
@@ -463,10 +463,16 @@ def generate_plots_confidence(names, dataframes_iLQR, graphs, columns_per_graph,
         plt.show()
     
 def make_names(iLQR_yaml_files):
+    """Unique labels per run; repeated labels get a #2, #3... suffix (in folder/time order)."""
     names = []
+    counts = {}
     
-    for i in range(len(iLQR_yaml_files)):
-        names.append(iLQR_yaml_files[i]['keypoint_name'])
+    for yaml_data in iLQR_yaml_files:
+        label = run_label(yaml_data)
+        counts[label] = counts.get(label, 0) + 1
+        if counts[label] > 1:
+            label += f" #{counts[label]}"
+        names.append(label)
     
     return names
     
@@ -484,9 +490,9 @@ def load_raw_data(task):
     if paper_data_folder:
         current_dir = base_dir + "/../PaperData/new_paper_data/Openloop_fixed_6_iters"
     else:
-        # current_dir = base_dir + "/iLQR"
+        current_dir = base_dir + "/iLQR"
         # current_dir = base_dir + "/iLQR_4_10_results(FINAL)"
-        current_dir = base_dir + "/iLQR_1_1_results(FINAL)"
+        # current_dir = base_dir + "/iLQR_1_1_results(FINAL)"
 
     entries = os.listdir(current_dir)
 
@@ -530,9 +536,10 @@ def load_raw_data(task):
 if __name__ == "__main__":
     
     # plot_CR_versus_iteration_timings("acrobot")
-    plot_CR_versus_iteration_timings("box_sweep")
-    # plot_CR_versus_iteration_timings("push_ncl")
     # plot_CR_versus_iteration_timings("push_lcl")
+    # plot_CR_versus_iteration_timings("push_ncl")
+    # plot_CR_versus_iteration_timings("box_sweep")
+    # plot_CR_versus_iteration_timings("walker_run")
     # plot_CR_versus_iteration_timings("push_mcl")
     # plot_CR_versus_iteration_timings("impact_large_box")
-    # main()
+    main()

@@ -15,6 +15,10 @@ Optimiser::Optimiser(std::shared_ptr<ModelTranslator> _modelTranslator,
     activeKeyPointMethod.auto_adjust = activeModelTranslator->auto_adjust;
     activeKeyPointMethod.min_N = activeModelTranslator->min_N;
     activeKeyPointMethod.max_N = activeModelTranslator->max_N;
+    activeKeyPointMethod.contact_debounce = activeModelTranslator->contact_debounce;
+    activeKeyPointMethod.max_N_contact = activeModelTranslator->max_N_contact;
+    activeKeyPointMethod.contact_activity = activeModelTranslator->contact_activity;
+    activeKeyPointMethod.contact_window = activeModelTranslator->contact_window;
 
     keypoint_generator = std::make_shared<KeypointGenerator>(activeDifferentiator,
                                                              MuJoCo_helper,

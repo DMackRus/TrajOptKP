@@ -52,7 +52,7 @@ public:
      * Rollout the trajectory from an initial starting state and control sequence. Return the cost of the trajectory.
      *
      *
-     * @param initial_data_index - The data index of the simulation data which should be the starting state of this rollout.
+     * @param d - The data index of the simulation data which should be the starting state of this rollout.
      * @param save_states - Whether or not to save the states of the rollout to both X_old, and the simulator data vector.
      * @param initial_controls - The control sequence to apply from the initial state.
      *
@@ -65,7 +65,7 @@ public:
      * to optimise the trajectory. Step 1 - Compute derivatives, Step 2 - backwards pass, Step 3 - forwards pass with linesearch.
      * Step 4 - check for convergence.
      *
-     * @param initial_data_index - The data index of the simulation data which should be the starting state of optimisation.
+     * @param d - The data index of the simulation data which should be the starting state of optimisation.
      * @param initial_controls - The initial "warm start" trajectory to optimise from.
      * @param max_iterations - Maximum number of optimisation iterations.
      * @param min_iterations - Minimum number of optimisation iterations.
