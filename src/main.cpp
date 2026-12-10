@@ -162,7 +162,7 @@ int main(int argc, char **argv) {
     activeModelTranslator->MuJoCo_helper->AppendSystemStateToEnd(activeModelTranslator->MuJoCo_helper->master_reset_data);
 
     //Instantiate my visualiser
-    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator);
+    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator, true);
 
     // Setup the initial horizon, based on open loop or mpc method
     int opt_horizon = 0;

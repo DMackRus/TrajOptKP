@@ -195,7 +195,7 @@ Eigen::MatrixXd getCoriolisMatrix(const mjModel* m, mjData* d){
 //
 //    activeModelTranslator->MuJoCo_helper->AppendSystemStateToEnd(activeModelTranslator->MuJoCo_helper->master_reset_data);
 //    //Instantiate the visualiser
-//    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator);
+//    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator, true);
 //
 //    // Setup the initial horizon, based on open loop or mpc method
 //    int opt_horizon = 2000;
@@ -392,7 +392,7 @@ void TestKeypointMethod(){
 
     activeModelTranslator->MuJoCo_helper->AppendSystemStateToEnd(activeModelTranslator->MuJoCo_helper->master_reset_data);
     //Instantiate the visualiser
-    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator);
+    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator, true);
 
     // Setup the initial horizon, based on open loop or mpc method
     int opt_horizon = 2000;
@@ -503,7 +503,7 @@ void BoxSweepTest(){
 
     activeModelTranslator->MuJoCo_helper->AppendSystemStateToEnd(activeModelTranslator->MuJoCo_helper->master_reset_data);
     //Instantiate the visualiser
-    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator);
+    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator, true);
 
     // Setup the initial horizon, based on open loop or mpc method
     int opt_horizon = 2000;
@@ -627,7 +627,7 @@ void ArticulatedContactSaveDerivs(){
 
     activeModelTranslator->MuJoCo_helper->AppendSystemStateToEnd(activeModelTranslator->MuJoCo_helper->master_reset_data);
     //Instantiate the visualiser
-    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator);
+    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator, true);
 
     // Setup the initial horizon, based on open loop or mpc method
     int opt_horizon = 2000;
@@ -815,7 +815,7 @@ void PistonBlockTest(){
 
     activeModelTranslator->MuJoCo_helper->AppendSystemStateToEnd(activeModelTranslator->MuJoCo_helper->master_reset_data);
     //Instantiate the visualiser
-    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator);
+    activeVisualiser = std::make_shared<Visualiser>(activeModelTranslator, true);
 
     // Setup the initial horizon, based on open loop or mpc method
     int opt_horizon = 2000;
