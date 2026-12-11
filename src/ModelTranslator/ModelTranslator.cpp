@@ -149,7 +149,7 @@ void ModelTranslator::UpdateCurrentStateVector(std::vector<std::string> state_ve
         }
     }
 
-    // TODO (Anon) - This is an assumption but should be fine
+    // TODO (DMackRus) - This is an assumption but should be fine
     if(add_extra_states){
         current_state_vector.dof += static_cast<int>(state_vector_names.size());
     }
@@ -179,7 +179,7 @@ void ModelTranslator::UpdateCurrentStateVector(std::vector<std::string> state_ve
         for(int joint = 0; joint < robot.joint_names.size(); joint++){
 
             for(int i = 0; i < state_vector_names.size(); i++){
-                // TODO (Anon) - Need to add ability to activate / deactivate joints from state vector
+                // TODO (DMackRus) - Need to add ability to activate / deactivate joints from state vector
             }
         }
     }

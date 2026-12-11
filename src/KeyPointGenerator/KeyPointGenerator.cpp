@@ -1628,7 +1628,7 @@ void KeypointGenerator::ResetCache(){
 //        // Make the key-points less greedy
 //        for(int i = 0; i < dof; i++) {
 //
-//            // TODO(Anon) we might need to take into acount the old cost also.
+//            // TODO(DMackRus) we might need to take into acount the old cost also.
 //            double raw_adjust_factor = pow(expected, 2);
 //
 //            if(raw_adjust_factor > 5){

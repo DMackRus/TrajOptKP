@@ -229,7 +229,7 @@ void MuJoCoHelper::GetRobotJointsGravityCompensationControls(const string& robot
         exit(1);
     }
 
-    // TODO (Anon) - Check if this is needed?
+    // TODO (DMackRus) - Check if this is needed?
     mj_forward(model, d);
 
     for(int i = 0; i < robots[robot_index].joint_names.size(); i++){
@@ -609,7 +609,7 @@ Eigen::MatrixXd MuJoCoHelper::GetJacobian(const std::string& body_name, mjData *
 }
 
 int MuJoCoHelper::CheckSystemForCollisions(mjData *d) const{
-    // TODO(Anon) - check if this is needed
+    // TODO(DMackRus) - check if this is needed
     mj_forward(model, d);
 
     int num_contacts = d->ncon;
@@ -640,7 +640,7 @@ int MuJoCoHelper::CheckSystemForCollisions(mjData *d) const{
 
 bool MuJoCoHelper::CheckBodyForCollisions(const string& body_name, mjData *d) const{
 
-    // TODO(Anon) - Check if this is necessary
+    // TODO(DMackRus) - Check if this is necessary
     mj_forward(model, d);
 
     int num_contacts = d->ncon;
@@ -714,7 +714,7 @@ bool MuJoCoHelper::CheckBodyForCollisionsIncludingGeoms(const std::string& body_
 
 bool MuJoCoHelper::CheckPairForCollisions(const string& body_name_1, const string& body_name_2, mjData *d) const{
 
-        // TODO (Anon) - Check if this is necessary
+        // TODO (DMackRus) - Check if this is necessary
         mj_forward(model, d);
 
         int num_contacts = d->ncon;
@@ -741,7 +741,7 @@ bool MuJoCoHelper::CheckPairForCollisions(const string& body_name_1, const strin
 std::vector<int> MuJoCoHelper::GetContactList(mjData *d) const{
     std::vector<int> contact_list;
 
-    // TODO(Anon) - Check if this is necessary
+    // TODO(DMackRus) - Check if this is necessary
     mj_forward(model, d);
     int num_contacts = d->ncon;
 
