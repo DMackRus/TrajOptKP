@@ -339,16 +339,26 @@ double ModelTranslator::CostFunction(const MatrixXd &residuals, const struct sta
     double cost = 0.0;
 
     for(int i = 0; i < residual_list.size(); i++){
-        // Hardcoded norm function is pow(r, 2)
+        NormValue norm = EvalNorm(residual_list[i].norm, residuals(i), residual_list[i].p, residual_list[i].q);
         if(terminal){
-            cost += residual_list[i].weight_terminal * pow(residuals(i), 2);
+            cost += residual_list[i].weight_terminal * norm.y;
         }
         else{
-            cost += residual_list[i].weight * pow(residuals(i), 2);
+            cost += residual_list[i].weight * norm.y;
         }
     }
 
     return cost;
+}
+
+// g += dy * J,  H += ddy * J * J^T, skipping columns where J is zero
+static void AddResidualDerivs(MatrixXd &g, MatrixXd &H, const MatrixXd &J, double dy, double ddy){
+    for(int c = 0; c < J.rows(); c++){
+        const double j = J(c, 0);
+        if(j == 0.0) continue;
+        g(c, 0) += dy * j;
+        H.col(c).noalias() += (ddy * j) * J.col(0);
+    }
 }
 
 void ModelTranslator::CostDerivativesFromResiduals(const struct stateVectorList &state_vector,
@@ -370,17 +380,22 @@ void ModelTranslator::CostDerivativesFromResiduals(const struct stateVectorList 
             weight_term = residual_list[i].weight;
         }
 
-        // Hardcoded norm function is pow(r, 2)
-        // l_x = w_i * dn/dr * dr/dx (dn/dr = 2r, as n = r^2)
-        l_x += weight_term * 2 * residuals(i) * r_x[i];
+        if(weight_term == 0.0) continue;
 
-        // l_xx = w_i * dn2/dr2 * dr2/dx2 (dr/dx * dr/dx^T) Gauss newton approximation
-        l_xx += weight_term * 2 * r_x[i] * r_x[i].transpose();
+        NormValue n = EvalNorm(residual_list[i].norm, residuals(i), residual_list[i].p, residual_list[i].q);
+        AddResidualDerivs(l_x, l_xx, r_x[i], weight_term * n.dy, weight_term * n.ddy);
+        AddResidualDerivs(l_u, l_uu, r_u[i], weight_term * n.dy, weight_term * n.ddy);
 
-        // l_u = w_i * dn/dr * dr/du (dn/dr = 2r, as n = r^2)
-        l_u += weight_term * 2 * residuals(i) * r_u[i];
-        // l_uu = w_i * dn2/dr2 * dr2/du2( dr/du * dr/du^T) Gauss newton approximation
-        l_uu += weight_term * 2 * r_u[i] * r_u[i].transpose();
+        // l_x = w_i * dn/dr * dr/dx
+        // l_x += weight_term * norm_vals.dy * r_x[i];
+        //
+        // // l_xx = w_i * dn2/dr2 * dr2/dx2 (dr/dx * dr/dx^T) Gauss newton approximation
+        // l_xx += weight_term * norm_vals.ddy * r_x[i] * r_x[i].transpose();
+        //
+        // // l_u = w_i * dn/dr * dr/du
+        // l_u += weight_term * norm_vals.dy * r_u[i];
+        // // l_uu = w_i * dn2/dr2 * dr2/du2( dr/du * dr/du^T) Gauss newton approximation
+        // l_uu += weight_term * norm_vals.ddy * r_u[i] * r_u[i].transpose();
     }
 }
 

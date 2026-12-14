@@ -291,6 +291,27 @@ void FileHandler::ReadModelConfigFile(const std::string& yamlFilePath, task &_ta
         _residual.weight = residual_it->second["weight"].as<double>();
         _residual.weight_terminal = residual_it->second["weight_terminal"].as<double>();
 
+        if(residual_it->second["norm"]){
+            _residual.norm = residual_it->second["norm"].as<int>();
+        }
+        else{
+            _residual.norm = kQuadratic;
+        }
+
+        if(residual_it->second["p"]){
+            _residual.p = residual_it->second["p"].as<double>();
+        }
+        else{
+            _residual.p = 0.01;
+        }
+
+        if(residual_it->second["q"]){
+            _residual.q = residual_it->second["q"].as<double>();
+        }
+        else{
+            _residual.q = 2;
+        }
+
         for(int i = 0; i < _residual.resid_dimension; i++){
             _taskConfig.residuals.push_back(_residual);
         }

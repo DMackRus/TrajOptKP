@@ -1,49 +1,92 @@
-modelFile: "/mujoco_models/humanoid/humanoid.xml"
-modelName: "/walker_run"
-timeStep: 0.005
-keypointMethod: "set_interval"   # Possible values: "set_interval", "adaptive_jerk", "adaptive_accel", "iterative_error, "magvel_change"
+modelFile: "/mujoco_models/humanoid/humanoid_mpc.xml"   # DeepMind Control / MJPC humanoid (21 actuators, with ankles)
+modelName: "/humanoid"
+timeStep: 0.01
+keypointMethod: "set_interval"   # Possible values: "set_interval", "contact_change", "contact_change_dyn", "contact_adaptive_maxN", ...
 auto_adjust: false
-mpc_horizon: 20
-minN: 1
+mpc_horizon: 32        # 0.32 s (MJPC uses 0.35 s). Shorter is faster: he only walks if a replan takes < ~21 ms
+openloop_horizon: 200
+minN: 3                # walking needs dense keypoints: 20 is fine for standing, but he falls when stepping
 maxN: 20
-iterativeErrorThreshold: 0.1
 
 robots:
   humanoid:
     root_name: "root"
+    # Joint and actuator order follow the model (humanoid_mpc.xml)
     jointNames: ["abdomen_z", "abdomen_y", "abdomen_x", "hip_x_right", "hip_z_right", "hip_y_right", "knee_right", "ankle_y_right", "ankle_x_right", "hip_x_left", "hip_z_left", "hip_y_left", "knee_left", "ankle_y_left", "ankle_x_left", "shoulder1_right", "shoulder2_right", "elbow_right", "shoulder1_left", "shoulder2_left", "elbow_left"]
     actuatorNames: ["abdomen_y", "abdomen_z", "abdomen_x", "hip_x_right", "hip_z_right", "hip_y_right", "knee_right", "ankle_x_right", "ankle_y_right", "hip_x_left", "hip_z_left", "hip_y_left", "knee_left", "ankle_x_left", "ankle_y_left", "shoulder1_right", "shoulder2_right", "elbow_right", "shoulder1_left", "shoulder2_left", "elbow_left"]
     startPos: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
-    jointJerkThresholds: [1e-15, 1e-15, 0.01, 5.0, 5.0, 5.0, 5.0, 5.0, 5.0]
-    #jointJerkThresholds: [0.1, 0.02, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5, 0.5]
-    magVelThresholds: [0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]
+    root_start_linear_pos: [0, 0, 1.282]
+    root_start_angular_pos: [0, 0, 0]
 
-residuals:
-  body_height:
+# Residual order must match Humanoid::Residuals. Cost = sum weight * norm(r).
+# norm (NORM_TYPE in StdInclude.h): 0 = quadratic (r^2), 1 = cosh, 2 = smooth abs, 3 = rectify
+# p: where the norm changes from quadratic to linear, in units of the residual (values from MJPC). q: sharpness of that
+# change (smooth abs only, must be >= 2). MJPC uses q = 3 - 4, q = 2 keeps some curvature at r = 0 for iLQR.
+# Weights are the MJPC weights * 0.01. The overall scale matters: iLQR clamps its regularisation lambda to [1e-4, 10],
+# and with the unscaled weights that is too little regularisation.
+residuals:   # port of MJPC humanoid walk (weights: 0.01 * mjpc/tasks/humanoid/walk/task.xml)
+  torso_height:        # torso (inertial frame) height - target (m). MJPC uses 1.35, but this model stands at 1.236
+    target: [1.35]
+    weight: 0.05
+    weight_terminal: 0.05
+    norm: 2
+    p: 0.1
+    q: 2
+  pelvis_feet:         # mean foot height - pelvis height + 0.2, only penalised when positive
     target: [0]
-    weight: 10
-    weight_terminal: 10
-  body_speed:
-    target: [0.1]
-    weight: 0.1
-    weight_terminal: 0.1
-  controls:
+    weight: 0.02
+    weight_terminal: 0.02
+    norm: 3
+    p: 0.05
+  balance:             # standing * (capture point - closest point between the feet)
     target: [0]
-    resid_dimension: 12
-    weight: 0.001
-    weight_terminal: 0.001
-#  body_orientation:
-#    target: [0]
-#    weight: 0.1
-#    weight_terminal: 0.1
-#  body_velocity:
-#    target: [0.5]
-#    weight: 0.1
-#    weight_terminal: 0.1
-#  body_controls:
-#    target: [0, 0, 0, 0, 0, 0]
-#    resid_dimension: 6
-#    #    weight: 0.0001
-#    #    weight_terminal: 0.0001
-#    weight: 0
-#    weight_terminal: 0
+    resid_dimension: 2
+    weight: 0.075      # 1.5 * MJPC
+    weight_terminal: 0.075
+    norm: 2
+    p: 0.02
+    q: 2
+  upright:             # torso_up x,y; 0.3 pelvis_up x,y; 0.1 standing (foot_up - z) x2
+    target: [0]
+    resid_dimension: 10
+    weight: 0.05
+    weight_terminal: 0.05
+    norm: 0            # MJPC: L2 on (up_z - 1), which is already quadratic in the tilt
+  posture:             # joint angles
+    target: [0]
+    resid_dimension: 21
+    weight: 0.00025
+    weight_terminal: 0.00025
+    norm: 0
+  walk:                # standing * (com velocity along body forward - target speed) (m/s)
+    target: [0.5]      # as MJPC
+    weight: 0.03       # 3 * MJPC, with 1x he mostly stands still
+    weight_terminal: 0.03
+    norm: 2
+    p: 0.5
+    q: 2
+  move_feet:           # standing * (com velocity - mean feet velocity)
+    target: [0]
+    resid_dimension: 2
+    weight: 0.00625
+    weight_terminal: 0.00625
+    norm: 2
+    p: 0.2
+    q: 2
+  controls:            # 0.5 * MJPC weight (0.1), since its cosh norm is ~ 0.5 * u^2 for small controls
+    target: [0]
+    resid_dimension: 21
+    weight: 0.0005
+    weight_terminal: 0.0005
+    norm: 0            # MJPC: 1 (cosh, p = 0.3, weight 0.001), but that falls over here, quadratic does not
+  heading:             # extra (not MJPC): y component of torso x-axis, keeps walking along world +x
+    target: [0]
+    weight: 0.05
+    weight_terminal: 0.05
+    norm: 0
+  gait:                # extra (not MJPC): foot height - scheduled lift (right, left)
+    target: [0]
+    resid_dimension: 2
+    weight: 0
+    weight_terminal: 0
+    norm: 0

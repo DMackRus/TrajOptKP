@@ -91,6 +91,7 @@ int num_steps_replan = 1;
 
 std::atomic<bool> stop_mpc = false;
 std::atomic<bool> reoptimise = false;
+std::atomic<int> sim_step_count = 0;
 
 
 void printJointLimits(const mjModel* m) {
@@ -532,6 +533,7 @@ void AsyncMPC(){
             // Update the simulation
             mj_step(activeModelTranslator->MuJoCo_helper->model, activeModelTranslator->MuJoCo_helper->vis_data);
             task_time++;
+            sim_step_count++;
 
             // Check if task complete
             double dist;
@@ -657,7 +659,14 @@ void MPCUntilComplete(int OPT_HORIZON){
             activeModelTranslator->MuJoCo_helper->CopySystemState(activeModelTranslator->MuJoCo_helper->saved_systems_state_list[0], activeModelTranslator->MuJoCo_helper->vis_data);
 
             // Get the current control index
-            int current_control_index = activeVisualiser->current_control_index;
+            // int current_control_index = activeVisualiser->current_control_index;
+            int current_control_index, step_at_start;
+            {
+                std::lock_guard<std::mutex> lock(mtx);
+                activeModelTranslator->MuJoCo_helper->CopySystemState(activeModelTranslator->MuJoCo_helper->saved_systems_state_list[0], activeModelTranslator->MuJoCo_helper->vis_data);
+                current_control_index = activeVisualiser->current_control_index;
+                step_at_start = sim_step_count;
+            }
 
             // Delete all controls before control index
             optimised_controls.erase(optimised_controls.begin(), optimised_controls.begin() + current_control_index);
@@ -713,6 +722,9 @@ void MPCUntilComplete(int OPT_HORIZON){
                 activeVisualiser->controlBuffer = optimised_controls;
 
                 // Set the current control index to the best matching state index
+                if(async_mpc){
+                    bestMatchingStateIndex = std::min(sim_step_count - step_at_start, OPT_HORIZON - 1);
+                }
                 activeVisualiser->current_control_index = bestMatchingStateIndex;
 
                 apply_next_control = true;
