@@ -628,34 +628,34 @@ int GenTestingData::GenDataAsyncMPC(int task_horizon, int task_timeout){
     std::cout << "optimisation horizon is: " << task_horizon << " task timeout : " << task_timeout << "\n";
 
     keypoint_method keypoint_method = optimiser->ReturnCurrentKeypointMethod();
-    int num_trials = 100;
+    int num_trials = 2;
 
     // --------------------- Set interval 1 ----------------------------------
-    keypoint_method.name = "set_interval";
-    keypoint_method.min_N = 1;
-    keypoint_method.max_N = 1;
-    keypoint_method.auto_adjust = false;
-    optimiser->SetCurrentKeypointMethod(keypoint_method);
-
-    TestingMPC(keypoint_method, true, num_trials, task_horizon, task_timeout);
+    // keypoint_method.name = "set_interval";
+    // keypoint_method.min_N = 1;
+    // keypoint_method.max_N = 1;
+    // keypoint_method.auto_adjust = false;
+    // optimiser->SetCurrentKeypointMethod(keypoint_method);
+    //
+    // TestingMPC(keypoint_method, true, num_trials, task_horizon, task_timeout);
 
     // --------------------- Set interval 5 ----------------------------------
-    keypoint_method.name = "set_interval";
-    keypoint_method.min_N = 5;
-    keypoint_method.max_N = 1;
-    keypoint_method.auto_adjust = false;
-    optimiser->SetCurrentKeypointMethod(keypoint_method);
-
-    TestingMPC(keypoint_method, true, num_trials, task_horizon, task_timeout);
+    // keypoint_method.name = "set_interval";
+    // keypoint_method.min_N = 5;
+    // keypoint_method.max_N = 1;
+    // keypoint_method.auto_adjust = false;
+    // optimiser->SetCurrentKeypointMethod(keypoint_method);
+    //
+    // TestingMPC(keypoint_method, true, num_trials, task_horizon, task_timeout);
 
     // --------------------- Set interval 1000 ----------------------------------
-    keypoint_method.name = "set_interval";
-    keypoint_method.min_N = 1000;
-    keypoint_method.max_N = 1;
-    keypoint_method.auto_adjust = false;
-    optimiser->SetCurrentKeypointMethod(keypoint_method);
-
-    TestingMPC(keypoint_method, true, num_trials, task_horizon, task_timeout);
+    // keypoint_method.name = "set_interval";
+    // keypoint_method.min_N = 1000;
+    // keypoint_method.max_N = 1;
+    // keypoint_method.auto_adjust = false;
+    // optimiser->SetCurrentKeypointMethod(keypoint_method);
+    //
+    // TestingMPC(keypoint_method, true, num_trials, task_horizon, task_timeout);
 
     // --------------------- Contact_change ----------------------------------
     keypoint_method.name = "contact_change";
@@ -666,15 +666,6 @@ int GenTestingData::GenDataAsyncMPC(int task_horizon, int task_timeout){
 
     TestingMPC(keypoint_method, true, num_trials, task_horizon, task_timeout);
 
-    // --------------------- Contact_change sep ----------------------------------
-//    keypoint_method.name = "contact_change_sep";
-//    keypoint_method.min_N = 1;
-//    keypoint_method.max_N = 1;
-//    keypoint_method.auto_adjust = false;
-//    optimiser->SetCurrentKeypointMethod(keypoint_method);
-//
-//    TestingMPC(keypoint_method, true, num_trials, task_horizon, task_timeout);
-
     // --------------------- Contact_change Dyn ----------------------------------
     keypoint_method.name = "contact_change_dyn";
     keypoint_method.min_N = 1;
@@ -683,6 +674,26 @@ int GenTestingData::GenDataAsyncMPC(int task_horizon, int task_timeout){
     optimiser->SetCurrentKeypointMethod(keypoint_method);
 
     TestingMPC(keypoint_method, true, num_trials, task_horizon, task_timeout);
+
+    // --------------------- Contact_change maxN ----------------------------------
+    // keypoint_method.name = "contact_adaptive_maxN";
+    // keypoint_method.min_N = 1;
+    // keypoint_method.max_N = 100;
+    // keypoint_method.max_N_contact = 2;
+    // keypoint_method.auto_adjust = false;
+    // optimiser->SetCurrentKeypointMethod(keypoint_method);
+    //
+    // TestingMPC(keypoint_method, true, num_trials, task_horizon, task_timeout);
+
+    // --------------------- Contact_change maxN ----------------------------------
+    // keypoint_method.name = "contact_adaptive_maxN";
+    // keypoint_method.min_N = 1;
+    // keypoint_method.max_N = 100;
+    // keypoint_method.max_N_contact = 5;
+    // keypoint_method.auto_adjust = false;
+    // optimiser->SetCurrentKeypointMethod(keypoint_method);
+    //
+    // TestingMPC(keypoint_method, true, num_trials, task_horizon, task_timeout);
 
     return EXIT_SUCCESS;
 }

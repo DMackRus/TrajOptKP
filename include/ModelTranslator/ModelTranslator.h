@@ -36,6 +36,27 @@ struct color{
     float a;
 };
 
+struct NormValue { double y, dy, ddy; };
+
+inline NormValue EvalNorm(int type, double r, double p, double q) {
+    switch (type) {
+        case KCosh:
+            return {p*p*(cosh(r/p) - 1), p*sinh(r/p), cosh(r/p)};
+        case kSmoothAbs2: {                       // needs q >= 2
+            double a = fabs(r), d = pow(a, q), e = d + pow(p, q), s = pow(e, 1/q);
+            double c = s * pow(a, q - 2) / e;
+            return {s - p, c*r, c*(q - 1)*(1 - d/e)};
+        }
+        case kRectify: {
+            double g = 1 / (1 + exp(-r/p));
+            double y = r > 0 ? r + p*log1p(exp(-r/p)) : p*log1p(exp(r/p));
+            return {y, g, g*(1 - g)/p};
+        }
+        default:                                  // kQuadratic, your existing r^2
+            return {r*r, 2*r, 2};
+    }
+}
+
 class ModelTranslator {
 public:
     /**

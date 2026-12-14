@@ -26,6 +26,13 @@ constexpr int DEFAULT_MAX_N_CONTACT = 10;
 inline const std::string DEFAULT_CONTACT_ACTIVITY = "dynamic";
 constexpr int DEFAULT_CONTACT_WINDOW = 50;
 
+enum NORM_TYPE : int {
+    kQuadratic = 0,
+    KCosh = 1,
+    kSmoothAbs2 = 2,
+    kRectify = 3
+};
+
 struct robot{
     std::string name;
     std::string root_name;
@@ -68,6 +75,9 @@ struct residual{
     int resid_dimension;
     double weight;
     double weight_terminal;
+    int norm;
+    double p;
+    double q;
 };
 
 struct task{

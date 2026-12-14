@@ -229,11 +229,24 @@ void MuJoCoHelper::GetRobotJointsGravityCompensationControls(const string& robot
         exit(1);
     }
 
+    // Floating-base robots: the base is a free joint (6 dofs), the actuated joints come after it.
+    if(model->jnt_type[joint_id] == mjJNT_FREE){
+        start_index += 6;
+    }
+
     // TODO (DMackRus) - Check if this is needed?
     mj_forward(model, d);
 
     for(int i = 0; i < robots[robot_index].joint_names.size(); i++){
-        joint_controls[i] = d->qfrc_bias[start_index + i];
+        // qfrc_bias is a joint torque, convert it to control units using the actuator gear.
+        double gear = 1.0;
+        if(i < robots[robot_index].actuator_names.size()){
+            int actuator_id = mj_name2id(model, mjOBJ_ACTUATOR, robots[robot_index].actuator_names[i].c_str());
+            if(actuator_id != -1 && model->actuator_gear[6*actuator_id] != 0.0){
+                gear = model->actuator_gear[6*actuator_id];
+            }
+        }
+        joint_controls[i] = d->qfrc_bias[start_index + i] / gear;
     }
 }
 
