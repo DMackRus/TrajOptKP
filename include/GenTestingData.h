@@ -112,7 +112,7 @@ public:
 
 private:
 
-    std::string CreateTestName(const std::string& testing_method);
+    std::string CreateTestName(const std::string& testing_method, int min_iters, int max_iters);
 
     void SaveTestSummaryData(keypoint_method keypoint_method,
                              int opt_horizon,

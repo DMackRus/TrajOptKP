@@ -97,6 +97,7 @@ int main(int argc, char **argv){
     // 1. Program name
     // 2. run_mode
     // 3. task_name
+    // 4. Optimiser
     if(argc < 3){
         std::cout << "Insufficient arguments, intended usage is {program name} {run_mode} {task_name}" << endl;
         return EXIT_FAILURE;
@@ -104,6 +105,7 @@ int main(int argc, char **argv){
 
     std::string run_mode = argv[1];
     std::string task_name = argv[2];
+    std::string optimizer_name = argv[3];
 
     if(assign_task(task_name) == EXIT_FAILURE){
         std::cout << "Task specified does not exist \n";
@@ -125,19 +127,18 @@ int main(int argc, char **argv){
                                              activeDifferentiator,
                                              opt_horizon, activeVisualiser, yamlReader);
 
-    // TODO - logic for switching between SCVX and iLQR
-    if(1){
+    if(optimizer_name == "iLQR"){
         activeOptimiser = iLQROptimiser;
     }
-    else{
+    else if (optimizer_name == "SCVX"){
         activeOptimiser = SCVXOptimiser;
     }
-
-
+    else {
+        std::cerr << "Invalid optimizer selection \n";
+        return EXIT_FAILURE;
+    }
 
 //    yamlReader->ReadSettingsFile("/generalConfigs/" + config_file_name + ".yaml");
-
-
 
     if(run_mode == "Generate_openloop_data"){
         GenTestingData myTestingObject(activeOptimiser, activeModelTranslator,
@@ -253,11 +254,6 @@ int GenTestingData::GenDataOpenLoopMultipleMethods(int task_horizon){
     std::vector<int> keypoint_method_max_N = {100, 100, 1, 1, 1, 1, 1};
     std::vector<int> maxNContact = {1, 2, 1, 1, 1, 1, 1};
 
-
-    // std::vector<std::string> keypoint_method_names = {"contact_adaptive_maxN"};
-    // std::vector<int> keypoint_method_min_N = {1};
-    // std::vector<int> keypoint_method_max_N = {100};
-
     assert(keypoint_method_names.size() == keypoint_method_min_N.size());
     assert(keypoint_method_names.size() == keypoint_method_max_N.size());
     assert(keypoint_method_names.size() == maxNContact.size());
@@ -298,11 +294,7 @@ int GenTestingData::GenDataOpenLoopMultipleMethods(int task_horizon){
         if(this_test_fine != EXIT_SUCCESS){
             tests_fine = this_test_fine;
         }
-
-        if(i != keypoint_method_names.size() - 1){
-            // Sleep for 60 seconds - enforces file name change for different tests
-            std::this_thread::sleep_for(std::chrono::seconds(60));
-        }
+        
     }
 
     return tests_fine;
@@ -320,7 +312,7 @@ int GenTestingData::GenDataOpenLoopSCVX(int task_horizon, int num_trials, int mi
 
     // Create the file directory root path dynamically
     std::string scvx_name = "openloop_" + std::to_string(min_iterations) + "_" + std::to_string(max_iterations);
-    std::string method_directory = CreateTestName(scvx_name);
+    std::string method_directory = CreateTestName(scvx_name, min_iterations, max_iterations);
 
     // ------------------------- data storage -------------------------------------
     std::vector<double> cost_reductions;
@@ -474,7 +466,7 @@ int GenTestingData::GenDataOpenloopOptimisation(int task_horizon, int num_trials
 
     // Create the file directory root path dynamically
     std::string openloop_name = "openloop_" + std::to_string(min_iterations) + "_" + std::to_string(max_iterations);
-    std::string method_directory = CreateTestName(openloop_name);
+    std::string method_directory = CreateTestName(openloop_name, min_iterations,  max_iterations);
 
     // ------------------------- data storage -------------------------------------
     std::vector<double> cost_reductions;
@@ -757,10 +749,10 @@ int GenTestingData::TestingMPC(const keypoint_method& keypoint_method, bool asyn
 
     std::string method_directory;
     if(asynchronus){
-        method_directory = CreateTestName("asynchronus_mpc");
+        method_directory = CreateTestName("asynchronus_mpc", 1, 1);
     }
     else{
-        method_directory = CreateTestName("synchronus_mpc");
+        method_directory = CreateTestName("synchronus_mpc", 1, 1);
     }
 
     // ------------------------- data storage -------------------------------------
@@ -1232,7 +1224,7 @@ int GenTestingData::GenerateTestScenes(int num_scenes){
     return EXIT_SUCCESS;
 }
 
-std::string GenTestingData::CreateTestName(const std::string& testing_method) {
+std::string GenTestingData::CreateTestName(const std::string& testing_method, int min_iters, int max_iters) {
 
     // Go back two directories
     std::string project_parent_path = __FILE__;
@@ -1240,12 +1232,12 @@ std::string GenTestingData::CreateTestName(const std::string& testing_method) {
     project_parent_path = project_parent_path.substr(0, project_parent_path.find_last_of("/\\"));
 
     std::string task_prefix = activeModelTranslator->model_name;
-
-    std::string time_stamp = GetCurrentTimestamp();
+    // Erase the forward slash at start of model name
+    task_prefix.erase(0, 1);
 
     std::string optimiser_name = optimiser->ReturnName();
 
-    std::string root_path = project_parent_path + "/TestingData/" + optimiser_name;
+    std::string root_path = project_parent_path + "/TestingData/" + optimiser_name + "_" + std::to_string(min_iters) + "_" + std::to_string(max_iters);
 
     // Check if optimiser directory exists
     if (!filesystem::exists(root_path)) {
@@ -1254,7 +1246,41 @@ std::string GenTestingData::CreateTestName(const std::string& testing_method) {
         }
     }
 
-    std::string method_directory = root_path + "/" + task_prefix + "_" + testing_method + "_" + time_stamp;
+    // Find lowest unused index
+    int lowest_index = 0;
+    std::string method_prefix = task_prefix + "_" + testing_method + "_";
+
+    for (const auto& entry : filesystem::directory_iterator(root_path)) {
+        // std::cout << "Folder name is: " << entry.path().filename().string() << std::endl;
+        // std::cout << "Method prefix is: " << method_prefix << std::endl;
+
+        if (!entry.is_directory()) {
+            continue;
+        }
+
+        std::string folder_name = entry.path().filename().string();
+
+        // Check if folder starts with desired prefix
+        if (folder_name.rfind(method_prefix, 0) == 0) {
+
+            // Extract index from folder name
+            std::string index_string = folder_name.substr(method_prefix.length());
+            // std::cout << "Index string is: " << index_string << std::endl;
+
+            try {
+                int index = std::stoi(index_string);
+
+                if (index >= lowest_index) {
+                    lowest_index = index + 1;
+                }
+            }
+            catch (...) {
+                // Ignore folders that don't have a valid numerical index
+            }
+        }
+    }
+
+    std::string method_directory = root_path + "/" + task_prefix + "_" + testing_method + "_" + std::to_string(lowest_index);
 
     // Check if method directory exists, if not create it
     if (!filesystem::exists(method_directory)) {
@@ -1369,7 +1395,7 @@ int GenTestingData::AnalyseToyContact(int horizon){
     project_parent_path = project_parent_path.substr(0, project_parent_path.find_last_of("/\\"));
 
     // Create the file directory root path dynamically
-    std::string method_directory = CreateTestName("openloop");
+    std::string method_directory = CreateTestName("openloop", 0, 0);
 
     // ------------------------- data storage -------------------------------------
     std::vector<double> cost_reductions;
@@ -1541,7 +1567,7 @@ int GenTestingData::AnalyseToyContactKeypoints(int horizon){
     project_parent_path = project_parent_path.substr(0, project_parent_path.find_last_of("/\\"));
 
     // Create the file directory root path dynamically
-    std::string method_directory = CreateTestName("openloop");
+    std::string method_directory = CreateTestName("openloop", 1, 1);
 
     // ------------------------- data storage -------------------------------------
     std::vector<double> cost_reductions;
