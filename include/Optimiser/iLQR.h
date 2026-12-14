@@ -75,6 +75,8 @@ public:
      */
     std::vector<MatrixXd> Optimise(mjData *d, std::vector<MatrixXd> initial_controls, int max_iterations, int min_iterations, int horizon_length) override;
 
+    bool ReturnFeedbackGains(std::vector<MatrixXd> &gains) override { gains = K; return true; }
+
     void PrintBanner(double time_rollout);
 
     void PrintBannerIteration(int iteration, double new_cost, double old_cost, double eps,

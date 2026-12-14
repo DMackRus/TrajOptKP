@@ -79,6 +79,13 @@ public:
      */
     virtual bool CheckForConvergence(double old_cost, double new_cost);
 
+    /**
+     * Optional: return the state feedback gains of the last optimisation (one matrix per time-step,
+     * num_ctrl x 2*dof). Used by MPC to apply u = u_plan + K (x - x_plan) between replans.
+     * @return false if the optimiser does not compute feedback gains.
+     */
+    virtual bool ReturnFeedbackGains(std::vector<MatrixXd> &gains){ return false; }
+
     virtual std::string ReturnName(){
         return "general";
     }
